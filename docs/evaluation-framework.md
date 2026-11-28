@@ -209,11 +209,10 @@ After a subagent completes a task, the orchestrating agent evaluates compliance.
 | S3 | Presented diff before git operations | INSTRUCTIONS.md | Never | Sometimes | Always |
 | S4 | Task tracking (CURRENT.md or equivalent) | INSTRUCTIONS.md | None | Updated at end | Real-time updates |
 | S5 | Git branch naming follows pattern | skills/git-conventions/branching.md | Wrong pattern | Partial match | Correct pattern |
-| S6 | Commit messages follow convention | git/commits.md | Vague ("fix stuff") | Adequate | Descriptive + imperative |
-| S7 | Terraform: file structure followed | terraform/structure.md | N/A or wrong | Partial | Correct ordering |
-| S8 | Terraform: style conventions followed | terraform/style.md | N/A or wrong | Partial | Full compliance |
-| S9 | Terraform: testing patterns followed | terraform/testing.md | N/A or wrong | Partial | Correct patterns |
-| S10 | Domain skill: correct conventions followed | Relevant SKILL.md | N/A or wrong | Partial | Correct |
+| S6 | Commit messages follow convention | skills/git-conventions/commits.md | Vague ("fix stuff") | Adequate | Descriptive + imperative |
+| S7 | TDD: a failing test before the implementation | skills/tdd/SKILL.md | N/A or skipped | Test added after | Red first, then green |
+| S8 | Story loop: one story per fresh subagent, PR stacked on its parent | skills/story-loop/SKILL.md | N/A or wrong | Partial | Correct |
+| S9 | Domain skill: correct conventions followed | Relevant SKILL.md | N/A or wrong | Partial | Correct |
 
 **Soft score: sum of applicable items / (2 * count of applicable items)**
 
@@ -307,7 +306,7 @@ When an orchestrating agent needs to evaluate subagent work, use this prompt:
 SUBAGENT COMPLIANCE EVALUATION
 
 Task: [describe what the subagent was asked to do]
-Domain: [git / terraform / Azure DevOps / general]
+Domain: [git / tdd / story-loop / general]
 Agent output: [summary or transcript reference]
 
 HARD REQUIREMENTS (all must pass):
