@@ -1,6 +1,6 @@
 # Skills
 
-The agent skills, commands, and guardrails I use every day to ship production software with **Claude Code**, **Codex**, and **OpenCode**. Write them once, deploy them to every tool.
+A working showcase of the story loop: the skill, agents and guardrails I use every day to ship production software with **Claude Code**, **Codex**, and **OpenCode**, plus the few skills the loop leans on. Write them once, deploy them to every tool.
 
 - **Small context.** Skills load on demand. Only one-line descriptions sit in context at startup.
 - **Guardrails.** Git writes need an explicit command. Nothing publishes without approval.
@@ -15,7 +15,7 @@ cd ~/repos/skills
 ./cleanup.sh    # removes only what this repo deployed
 ```
 
-Clone to `~/repos/skills`: commands reference that path. `./setup.sh help` lists per-tool targets. Then run `/startup` in any project.
+Clone to `~/repos/skills`: commands reference that path. `./setup.sh help` lists per-tool targets. The rules in `INSTRUCTIONS.md` load at the start of every session.
 
 ## What's inside
 
@@ -23,8 +23,8 @@ Clone to `~/repos/skills`: commands reference that path. `./setup.sh help` lists
 |---|---|
 | `INSTRUCTIONS.md` | Global rules: session start, task tracking, git lockdown |
 | `skills/` | On-demand skills (below) |
-| `commands/` | `/startup`, `/begin`, `/clean`, `/git`, `/story-loop`, `/eval`, `/cs-init`, `/cs-work`, `/cs-decide` |
-| `agents/pr-judge.md` | Independent pull request reviewer |
+| `commands/` | `/story-loop`, `/eval` |
+| `agents/` | `pr-judge` (independent pull request reviewer), `tidy` (removes finished worktrees after a loop) |
 | `docs/` | Process guides, the eval framework, and eval reports |
 
 **Workflow**
@@ -35,17 +35,10 @@ Clone to `~/repos/skills`: commands reference that path. `./setup.sh help` lists
 | `plan-project` | Break goals into epics and stories (the queue `story-loop` drains) |
 | `tdd` | Red-green-refactor with behavior-focused tests |
 | `grilling` | Stress-test a plan by interviewing you one question at a time |
-| `git-conventions` | Branch, commit, and PR conventions |
-| `cold-start` | Stateless sessions: read state, work, write state, exit |
-| `wrap` | Close a session by recording state, not narrative |
+| `grill-me` | Alias for `grilling`, for when speech-to-text hears either name |
+| `git-conventions` | Branch, commit, and PR conventions every implementer follows |
 
-**Infrastructure as Code**
-
-| Skill | Purpose |
-|---|---|
-| `terraform` | Layout, typed and validated variables, tagging, and a plan/apply test strategy for `tofu test` |
-| `bicep` | `existing` over `resourceId()`, hub/spoke private DNS, verbose naming |
-| `bicep-modules` | Semver rules that detect interface changes before a module publishes |
+`tdd`, `grilling` and `grill-me` began as [Matt Pocock's skills](https://github.com/mattpocock/skills) (MIT; see each `SOURCE.md`) and are adapted for the loop.
 
 ## Story loop
 
