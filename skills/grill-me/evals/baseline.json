@@ -1,0 +1,20 @@
+{
+  "date": "2026-10-22",
+  "model": "gpt-6.1-sol",
+  "baseline": {
+    "markdown_files": 2,
+    "total_lines": 9,
+    "entry_lines": 7,
+    "files_over_100_lines": []
+  },
+  "composite": 1.4,
+  "scores": {
+    "density": 0,
+    "contradictions": 2,
+    "redundancy": 2,
+    "specificity": 2,
+    "coverage": 0,
+    "efficiency": 2
+  },
+  "report": "baseline.md"
+}

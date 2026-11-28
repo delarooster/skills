@@ -13,7 +13,7 @@ skills/<skill-name>/
     └── helper.py
 ```
 
-Skills are authored in `skills/` (this repo is the source of truth) and deployed to the AI tool's global config directory via `./setup.sh deploy-skills` for cross-project use. The directory name is the skill's invocation name (e.g., `skills/terraform/` → `/terraform`).
+Skills are authored in `skills/` (this repo is the source of truth) and deployed to the AI tool's global config directory via `./setup.sh deploy-skills` for cross-project use. The directory name is the skill's invocation name (e.g., `skills/story-loop/` → `/story-loop`).
 
 ## SKILL.md Format
 

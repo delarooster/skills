@@ -10,11 +10,7 @@ LLM sessions lose context over time. Token limits, conversation length, and sess
 
 ### 1. Run Initial Command
 
-```
-/startup  # or your custom command
-```
-
-AI loads workspace rules from `~/repos/skills`.
+Start a session. The rules block that `setup.sh` merged into your tool's instructions loads workspace rules from `~/repos/skills`.
 
 ### 2. Create Your Brain Dump File
 
@@ -97,7 +93,7 @@ You can:
 **New session starts, AI forgot everything:**
 
 ```
-You: /startup
+You: [start a session]
 AI: [Loads workspace rules]
 
 You: Read CONTEXT.md and tasks/ folder to understand the project
@@ -180,7 +176,7 @@ existing, that is a decision for a human, not a side effect of tidying.
 
 **First time:**
 ```
-You: /startup
+You: [start a session]
 You: Create CONTEXT.md explaining [your project]
 AI: [Creates brain dump file]
 You: Review and refine CONTEXT.md
@@ -190,7 +186,7 @@ AI: [Creates task files for review]
 
 **Subsequent sessions:**
 ```
-You: /startup
+You: [start a session]
 You: Read CONTEXT.md and understand the project
 AI: [Reads brain dump, continues work]
 ```
