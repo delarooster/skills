@@ -172,8 +172,8 @@ repeated status chatter.
 
 "Surface" means a brief, not an id. In anything the operator reads, tables included,
 name each story, pull request or decision first by what it is in plain words, then its
-id as a clickable link; an id never stands alone: "Retry failed card payments
-([<id>](<story url>))".
+id as a clickable link; an id never stands alone:
+`Retry failed card payments ([<id>](<story url>))`.
 
 **No machine numbers.** Never show a CI run, build or job id: name the run by what it
 is ("the staging deploy", "the mobile store build") and link it if that helps. A git
