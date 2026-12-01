@@ -44,6 +44,9 @@ Usage: loop-state.sh <command> [args]
   repo-path <file> <repo>                 Print a workspace repo's checkout from ## Repos
   merge-gate <policy> <verdict> <blocking> <escalation> <ci> <ac> <forwarded>
              <categories> <human-only>    Print merge, or hold :: <reason> and exit 1
+  delta <pr-head> <base-ref> [tasks-root] Print none, tasks-only or code for what <base-ref>
+                                          gained since its merge-base with <pr-head>
+  fresh <Fresh head> <delta>              Print fresh, or stale :: <reason> and exit 1
 
 Queue order is 2_ready before 1_backlog. Stories in any other state folder are
 not queue members. mode is linear or dag.
@@ -326,7 +329,28 @@ cmd_stalled() {
   return 0
 }
 
+# A parent whose row records its merge has left the chain: its work is in the base.
 cmd_parent() {
+  local p
+  p=$(_parent "$@") || return
+  if [ "$p" != "$2" ] && _branch_merged "$1" "$p" "${5:-}"; then p="$2"; fi
+  printf '%s\n' "$p"
+}
+
+_branch_merged() { # _branch_merged <log> <branch> <repo>; the last chained row for it decides
+  local row br m=1
+  while IFS= read -r row; do
+    [ -n "$row" ] || continue
+    br=$(_in_repo "$(_field "$row" 4)" "$3") || continue
+    [ "$br" = "$2" ] && _row_is_chained "$(_field "$row" 2)" "$br" || continue
+    case "$(_field "$row" 9)" in merged*) m=0 ;; *) m=1 ;; esac
+  done <<EOF
+$(_rows "$1")
+EOF
+  return $m
+}
+
+_parent() {
   local log="$1" base="$2" mode="$3" deps="$4" repo="${5:-}" d last="" oc br row other=""
   case "$deps" in
     None|none|NONE|"-"|"")
@@ -349,7 +373,7 @@ $(_rows "$log")
 EOF
   done
   # Only other repos' work: in this repo the story is as independent as None.
-  if [ -z "$last" ] && [ -n "$other" ]; then cmd_parent "$log" "$base" "$mode" None "$repo"; return; fi
+  if [ -z "$last" ] && [ -n "$other" ]; then _parent "$log" "$base" "$mode" None "$repo"; return; fi
   # Linear keeps one chain: a landed dependency is already below the head.
   if [ -n "$last" ] && [ "$mode" != "dag" ]; then cmd_head "$log" "$base" "$repo"; return; fi
   printf '%s\n' "${last:-$base}"
@@ -417,7 +441,7 @@ _trim_log() {
 
 # --- adapter -----------------------------------------------------------------
 
-ADAPTER_FIELDS='Queue root|Log path|Base branch|Remote|Stack mode|Stack depth cap|Forge|CI system|CI wait|Verifier|Verdict dir|Verdict archive|Review rubric|Unverifiable gates|Escalation threshold|Merge policy|Human-only categories|Remediate should-fix|Review list|Native stacks|Setup command|Build command|Test command|E2E command|E2E in PR CI|Narrowed e2e|Stack policy|Stack up command|Stack down command|Test DB command|Worktree env files|Scratch root|Model tiers|Implementer agent|Closeout by|Full runs at'
+ADAPTER_FIELDS='Queue root|Log path|Base branch|Remote|Stack mode|Stack depth cap|Forge|CI system|CI wait|Verifier|Verdict dir|Verdict archive|Review rubric|Unverifiable gates|Escalation threshold|Merge policy|Human-only categories|Remediate should-fix|Review list|Native stacks|Setup command|Build command|Test command|E2E command|E2E in PR CI|Narrowed e2e|Stack policy|Stack up command|Stack down command|Test DB command|Worktree env files|Scratch root|Model tiers|Implementer agent|Closeout by|Full runs at|Fresh head|Filing merges'
 
 _adapter_default() {
   case "$1" in
@@ -441,6 +465,8 @@ _adapter_default() {
     'Closeout by') echo 'orchestrator' ;;
     'Full runs at') echo 'ci' ;;
     'Stack lock format') echo 'loop' ;;
+    'Fresh head') echo 'strict' ;;
+    'Filing merges') echo 'immediate' ;;
     'Queue root'|'Base branch') echo '' ;;
     *) echo 'none' ;;
   esac
@@ -523,6 +549,8 @@ EOF
   _enum 'Remediate should-fix' 'off|on'
   _enum 'Native stacks' 'auto|off'
   _enum 'Closeout by' 'orchestrator|implementer'
+  _enum 'Fresh head' 'strict|tasks-delta-ok'
+  _enum 'Filing merges' 'immediate|per-wave'
   for f in 'Escalation threshold' 'CI wait'; do
     v=$(cmd_adapter "$file" "$f")
     case "$v" in ''|*[!0-9]*) _bad "$f '$v' is not a non-negative integer" ;; esac
@@ -621,6 +649,39 @@ cmd_merge_gate() {
   echo merge
 }
 
+# Every file any base commit since the merge-base touched, merges' own changes
+# included, so a code change cannot hide behind a later revert.
+cmd_delta() {
+  { [ "$#" = 2 ] || [ "$#" = 3 ]; } || { echo 'delta: expected <pr-head> <base-ref> [tasks-root]' >&2; return 2; }
+  local head="$1" base="$2" root="${3:-tasks/}" mb files
+  [ -n "$head" ] && [ -n "$base" ] && [ -n "$root" ] || { echo 'delta: empty argument' >&2; return 2; }
+  case "$root" in */) ;; *) root="$root/" ;; esac
+  root="${root#./}"
+  git rev-parse -q --verify "$head^{commit}" >/dev/null 2>&1 || { echo "delta: unknown ref $head" >&2; return 2; }
+  git rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1 || { echo "delta: unknown ref $base" >&2; return 2; }
+  mb=$(git merge-base "$head" "$base" 2>/dev/null) || { echo "delta: no merge-base for $head and $base" >&2; return 2; }
+  if [ -z "$(git rev-list -n 1 "$mb..$base")" ]; then echo none; return 0; fi
+  files=$({ git log --format= --name-only --diff-merges=first-parent "$mb..$base" 2>/dev/null \
+      || git log --format= --name-only "$mb..$base"; git diff --name-only "$mb" "$base"; } | sed '/^$/d' | sort -u)
+  if printf '%s\n' "$files" | awk -v r="$root" 'NF && index($0, r) != 1 { bad = 1 } END { exit bad }'; then
+    echo tasks-only
+  else
+    echo code
+  fi
+}
+
+# Whether the last green CI head may merge as is, from Fresh head and delta's answer.
+cmd_fresh() {
+  [ "$#" = 2 ] || { echo 'fresh: expected <Fresh head> <delta>' >&2; return 2; }
+  case "$1" in strict|tasks-delta-ok) ;; *) echo "fresh: unknown setting $1" >&2; return 2 ;; esac
+  case "$2" in
+    none) echo fresh ;;
+    tasks-only) if [ "$1" = tasks-delta-ok ]; then echo fresh; else echo 'stale :: base moved; merge it in and rerun CI'; return 1; fi ;;
+    code) echo 'stale :: base moved code; merge it in and rerun CI'; return 1 ;;
+    *) echo "fresh: unknown delta $2" >&2; return 2 ;;
+  esac
+}
+
 # --- dispatch ----------------------------------------------------------------
 
 case "${1:-help}" in
@@ -648,6 +709,8 @@ case "${1:-help}" in
   repo)       shift; cmd_repo "$@" ;;
   repo-path)  shift; cmd_repo_path "$@" ;;
   merge-gate) shift; cmd_merge_gate "$@" ;;
+  delta)      shift; cmd_delta "$@" ;;
+  fresh)      shift; cmd_fresh "$@" ;;
   help|--help|-h) usage ;;
   *) echo "Unknown command: $1" >&2; usage; exit 1 ;;
 esac

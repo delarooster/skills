@@ -56,12 +56,13 @@ also why a row is appended even when a story is blocked: the log is the chain.
 | `Dependencies: None` | `dag` | The declared base branch |
 | A dependency not landed | any | Not eligible. Never silently root at base |
 
-**A merged parent is the base.** When the computed parent's pull request has merged
-into the base branch, supply the base branch as `PARENT`: its work is already
-there, and the branch is usually deleted on merge. Confirm the merge with the
-forge's "list merged by head" verb below, not from a missing ref alone, and say
-"parent merged, rooted at <base>" in the log row. An unmerged parent that has
-vanished is still a stop.
+**A merged parent is the base.** `parent` prints the base when the row it chose
+has Notes starting `merged`: that work is already in the base, and the branch is
+usually deleted on merge. `head` still prints the logged branch. A merge the log
+does not record yet (a human merged it) is the orchestrator's check: confirm it
+with the forge's "list merged by head" verb below, not from a missing ref alone,
+supply the base as `PARENT`, and say "parent merged, rooted at <base>" in the log
+row. An unmerged parent that has vanished is still a stop.
 
 `linear` is the default. `dag` is honest about what actually depends on what, but
 it is only safe when `Dependencies` headers are trustworthy across the whole
@@ -95,6 +96,7 @@ number or id, `<branch>` a head branch, `<parent>` the computed parent.
 | Verb | `gh` | `az` (`az repos`) | `none` |
 |---|---|---|---|
 | Create PR with base | `gh pr create --base <parent> --head <branch> --title <t> --body-file <f>` | `az repos pr create --source-branch <branch> --target-branch <parent> --title <t> --description "$(cat <f>)"` | push the branch only |
+| List open PRs | `gh pr list --state open` | `az repos pr list --status active` | - |
 | List merged by head | `gh pr list --state merged --head <branch> --json number -q '.[].number'` | `az repos pr list --source-branch <branch> --status completed --query "[].pullRequestId" -o tsv` | `git merge-base --is-ancestor <remote>/<branch> <remote>/<base>` |
 | Merge (merge commit) | `gh pr merge <n> --merge` | `az repos pr update --id <n> --status completed --squash false` | not available; merge policy is `never` |
 | Check status | `gh pr view <n> --json state,isDraft,baseRefName,headRefOid` | `az repos pr show --id <n> --query "{status:status,draft:isDraft,target:targetRefName,source:lastMergeSourceCommit.commitId}"` | `git rev-parse <remote>/<branch>` |

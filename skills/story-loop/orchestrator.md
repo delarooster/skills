@@ -15,8 +15,22 @@ file.
 
 ## Per iteration
 
-The steps are in [SKILL.md](SKILL.md#one-iteration). `"$LS" index <queue-root>`
-emits `id<TAB>deps<TAB>effort<TAB>path` and nothing else; never open a story body.
+The steps are in [SKILL.md](SKILL.md#one-iteration).
+
+**Reconcile untracked pull requests on every wake**, before selecting work: list
+the open pull requests against the base and the chain (`List open PRs` in [chain.md](chain.md#forge-verbs)) and
+match each to a log row or an agent in flight. Never assume another session owns
+an unmatched one.
+
+| Untracked pull request | Action |
+|---|---|
+| The adapter's rules cover it (a queued story, a filing PR, a contributor PR the repo notes hand to the loop) | Take it over: judge, merge the base in, fix CI through a fresh implementer, log a row |
+| Anything else | Ask the operator once, on the host's question tool: take over / leave. Record the answer in the log Notes and do not ask again |
+
+Never only mention it in a status line.
+
+`"$LS" index <queue-root>` emits `id<TAB>deps<TAB>effort<TAB>path` and nothing
+else; never open a story body.
 
 A missing log under an existing adapter stops the loop: a fresh checkout cannot tell
 which queued files already have active branches or pull requests. Continue only
@@ -91,6 +105,28 @@ iteration that ends without it is not finished.
 |---|---|
 | `orchestrator` (default) | The orchestrator, in the story's worktree. No other writes |
 | `implementer` | The warm implementer, on a message naming exactly those moves; cold, a fresh implementer briefed with only the closeout. Use it where the repo's git rules let only implementers commit |
+
+Under `Fresh head: tasks-delta-ok`, a closeout on top of a green, fresh code head
+does not wait for its own CI run before the merge
+([verify.md](verify.md#merge)). Under `strict` it does.
+
+## Filing pull requests
+
+A filing agent is any subagent that files, grooms or triages stories (the `filer`
+model tier). The tasks-only pull requests it opens (new stories, grooming, the
+handoff) merge by the adapter's `Filing merges`:
+
+| `Filing merges` | When |
+|---|---|
+| `immediate` (default) | As soon as it is green |
+| `per-wave` | Held, then merged together between story merges, once per wave; one sooner only when the operator asks |
+
+The field sets when, never who: who may merge a filing pull request is the repo's
+rule, and this skill's grant does not add to it.
+
+Under `per-wave` a story whose dependency is still in a held filing PR waits for
+that wave. Every base merge a filing PR makes is a `tasks-only` delta to the open
+story PRs.
 
 ## Nothing eligible is not nothing left
 

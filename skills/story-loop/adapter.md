@@ -25,6 +25,8 @@ agents, the templates and `loop-state.sh` all read these names.
 | Unverifiable gates | gates that can never be evidenced on a pull request here | `none` |
 | Escalation threshold | only meaningful with a verifier | `8` |
 | Merge policy | ask once; never inferred | `never` |
+| Fresh head | ask once; never inferred | `strict` |
+| Filing merges | ask once; never inferred | `immediate` |
 | Human-only categories | only meaningful with `clean-verdict` | `auth, payments, migrations` |
 | Remediate should-fix | ask once; never inferred | `off` |
 | Review list | never probed; declared by the operator | `none` |
@@ -146,6 +148,15 @@ inert. `0` or `1` escalates every BLOCKING hold; above `10` never escalates one.
 acceptance criterion filed forward as its own story, and no story category in
 `Human-only categories`. A human sets it and records why in the repo's decision
 log; the loop never proposes changing it.
+
+**Fresh head.** `strict` (default): a pull request whose base moved merges the base
+in and waits for CI on the new head before it merges. `tasks-delta-ok`: when
+everything the base gained since the last green head is under the tasks root
+(`"$LS" delta`), that green head stands, and a tasks-only closeout on it does not
+wait for its own CI. Only meaningful with `clean-verdict`: [verify.md](verify.md#merge).
+
+**Filing merges.** `immediate` (default) or `per-wave`: when tasks-only filing pull
+requests merge. [orchestrator.md](orchestrator.md#filing-pull-requests).
 
 **Remediate should-fix.** Routing for MERGE AFTER FIXES:
 [verify.md](verify.md#escalation). BLOCKING remediation is unaffected.

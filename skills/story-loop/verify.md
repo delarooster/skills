@@ -115,7 +115,24 @@ exhausted BLOCKING remediation and the authorization boundary still stop the loo
 ## Merge
 
 Under `Merge policy: never`, skip this section. Under `clean-verdict`, after the
-closeout commit is pushed and its CI has left pending:
+closeout commit is pushed, first decide whether the head is fresh, from the main
+checkout after a fetch:
+
+```bash
+"$LS" delta <green-head> <remote>/<base> [<tasks root>]   # none | tasks-only | code
+"$LS" fresh <Fresh head> <delta>                          # fresh, or stale :: <reason>
+```
+
+`<green-head>` is the last head CI passed on; the tasks root defaults to `tasks/`. `delta` exits 0 for all three
+answers and 2 on bad input. `stale` means merge the base into the story branch and
+wait for CI on the new head; `fresh` means the green head stands for the merge.
+
+| `Fresh head` | Base gained | Closeout commit (tasks-only) on a green, fresh code head |
+|---|---|---|
+| `strict` (default) | only `none` is fresh | waits for its own CI run |
+| `tasks-delta-ok` | `none` or `tasks-only` is fresh | does not wait: confirm with `"$LS" delta <green-head> <closeout-head>` printing `tasks-only`, and pass `green` as `<ci>` |
+
+Then:
 
 ```bash
 "$LS" merge-gate <policy> <VERDICT> <BLOCKING> <ESCALATION> <ci> <AC> <forwarded> \

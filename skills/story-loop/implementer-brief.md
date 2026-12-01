@@ -33,6 +33,7 @@ isolated worktree, never the shared checkout:
   git fetch <REMOTE>
   git switch -c <branch> <REMOTE>/<PARENT>
 If your branch already exists locally or on <REMOTE>, switch to it and continue it.
+Never switch your worktree to another branch; never use a worktree you did not create.
 
 <PHASE wording, verbatim: see Phase wording below>
 

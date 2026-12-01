@@ -2,8 +2,8 @@
 # selftest.sh -- exercise loop-state.sh against a throwaway story queue.
 #
 # Builds a scratch queue in a temp dir, then asserts every deterministic decision
-# the orchestrator is allowed to make. Touches nothing outside its own temp dir
-# and runs no git commands. Safe to run anywhere, any time.
+# the orchestrator is allowed to make. Touches nothing outside its own temp dir;
+# git runs only in throwaway repos inside it. Safe to run anywhere, any time.
 #
 #   skills/story-loop/scripts/selftest.sh
 
@@ -256,7 +256,7 @@ eq "closeout defaults to the orchestrator" "orchestrator" "$("$LS" adapter "$AD"
 eq "stack lock format defaults to the loop's own" "loop" "$("$LS" adapter "$AD" 'Stack lock format')"
 eq "full runs default to CI" "ci" "$("$LS" adapter "$AD" 'Full runs at')"
 eq "merge policy is never by default" "never" "$("$LS" adapter "$WORK/alias.md" 'Merge policy')"
-eq "adapter-check lists every field" "36" "$("$LS" adapter-check "$AD" | grep -c .)"
+eq "adapter-check lists every field" "38" "$("$LS" adapter-check "$AD" | grep -c .)"
 
 bad_adapter() { # bad_adapter <label> <field> <value>
   sed "/^| $2 |/d" "$AD" > "$WORK/bad.md"
@@ -276,6 +276,18 @@ bad_adapter "long-form volume flag rejected" 'Stack down command' 'docker compos
 bad_adapter "model tiers missing a role rejected" 'Model tiers' 'implementer=heavy verifier=heavy'
 bad_adapter "non-numeric threshold rejected"  'Escalation threshold' high
 bad_adapter "missing queue root rejected"     'Queue root' ''
+bad_adapter "unknown fresh head rejected"     'Fresh head' loose
+bad_adapter "unknown filing merges rejected"  'Filing merges' nightly
+eq "fresh head defaults to strict" "strict" "$("$LS" adapter "$AD" 'Fresh head')"
+eq "filing merges default to immediate" "immediate" "$("$LS" adapter "$AD" 'Filing merges')"
+eq "adapter-check prints the fresh head default" "$(printf 'Fresh head\tstrict')" \
+   "$("$LS" adapter-check "$AD" | grep '^Fresh head')"
+printf '| Fresh head | `tasks-delta-ok` |\n| filing merges | per-wave |\n' >> "$AD"
+exits "both new fields accept their opt-in values" 0 "$LS" adapter-check "$AD"
+eq "adapter-check prints a declared fresh head" "$(printf 'Fresh head\ttasks-delta-ok')" \
+   "$("$LS" adapter-check "$AD" | grep '^Fresh head')"
+eq "adapter-check prints a declared filing cadence, any case" "$(printf 'Filing merges\tper-wave')" \
+   "$("$LS" adapter-check "$AD" | grep '^Filing merges')"
 
 echo "== monorepo commands by path =="
 eq "a path row overrides the field" "make -C services/api test" \
@@ -306,6 +318,58 @@ eq "a cross-repo dependency is never a git parent: linear stacks on the repo hea
 eq "and dag roots it at the base" "main" "$("$LS" parent "$WL" main dag WW.02 api)"
 eq "linear stacks a same-repo dependency on the repo head" "feat/w-03" "$("$LS" parent "$WL" main linear WW.01 api)"
 eq "dag stacks it on the dependency" "feat/w-01" "$("$LS" parent "$WL" main dag WW.01 api)"
+
+echo "== a merged parent resolves to the base =="
+ML="$WORK/merged-parent.md"
+"$LS" init-log "$ML"
+"$LS" append "$ML" MP.01 landed 11 feat/mp-01 main 1/1 green 'MERGE(0)' 'merged'
+eq "linear: a merged chain head roots the next story at the base" "main" "$("$LS" parent "$ML" main linear none)"
+eq "head still reports the logged branch" "feat/mp-01" "$("$LS" head "$ML" main)"
+eq "dag: a merged dependency roots at the base" "main" "$("$LS" parent "$ML" main dag MP.01)"
+eq "linear: a merged dependency roots at the base" "main" "$("$LS" parent "$ML" main linear MP.01)"
+"$LS" append "$ML" MP.02 landed 12 feat/mp-02 main 1/1 green 'MERGE(0)' 'overlap: x.ts'
+eq "an unmerged head is still the parent" "feat/mp-02" "$("$LS" parent "$ML" main linear None)"
+eq "dag: an unmerged dependency is still the parent" "feat/mp-02" "$("$LS" parent "$ML" main dag MP.02)"
+eq "dag: the merged sibling still resolves to the base" "main" "$("$LS" parent "$ML" main dag MP.01)"
+"$LS" append "$ML" MP.03 landed 13 feat/mp-03 main 1/1 green 'MERGE(0)' 'not merged yet'
+eq "Notes that only mention merged are not a merge" "feat/mp-03" "$("$LS" parent "$ML" main dag MP.03)"
+"$LS" append "$WL" WW.04 landed 4 web:feat/w-04 feat/w-02 1/1 green 'MERGE(0)' 'merged'
+eq "workspace: a merged repo head roots at that repo's base" "main" "$("$LS" parent "$WL" main linear None web)"
+eq "workspace: another repo's chain is untouched" "feat/w-03" "$("$LS" parent "$WL" main linear None api)"
+
+echo "== delta: what the base gained since the PR head's merge-base =="
+DR="$WORK/delta-repo"; mkdir -p "$DR"
+D() { git -C "$DR" "$@"; }
+D init -q; D config user.email selftest@localhost; D config user.name selftest; D config commit.gpgsign false
+commit() { mkdir -p "$DR/$(dirname "$1")"; echo "$2" >> "$DR/$1"; D add -A; D commit -qm "$2"; }
+commit src/app.ts root; D branch -M base
+D switch -q -c pr; commit src/feature.ts pr-work
+DLT() { (cd "$DR" && "$LS" delta "$@"); }
+eq "no new base commits is none" "none" "$(DLT pr base)"
+D switch -q base; commit tasks/stories/a.md filing
+eq "a tasks-only base commit is tasks-only" "tasks-only" "$(DLT pr base)"
+eq "a custom tasks root reads the same" "tasks-only" "$(DLT pr base tasks/stories)"
+eq "a tasks root outside the change is code" "code" "$(DLT pr base docs/)"
+D switch -q -c side; commit tasks/HANDOFF.md handoff; D switch -q base; D merge -q --no-ff -m 'merge side' side
+eq "a merged tasks-only branch stays tasks-only" "tasks-only" "$(DLT pr base)"
+D switch -q -c other HEAD~2; commit src/other.ts other-code; D switch -q base; D merge -q --no-ff -m 'merge other' other
+eq "a merged code branch is code" "code" "$(DLT pr base)"
+D switch -q -c later base; commit src/x.ts add; D rm -q src/x.ts; D commit -qm revert
+eq "a code change reverted later is still code" "code" "$(cd "$DR" && "$LS" delta base later)"
+D switch -q -c green base; commit src/y.ts code; commit tasks/stories/6_completed/y.md closeout
+eq "a closeout on a green head reads tasks-only" "tasks-only" "$(DLT green~1 green)"
+exits "delta exits 0 on code" 0 sh -c "cd '$DR' && '$LS' delta pr base"
+exits "an unknown ref is bad input" 2 sh -c "cd '$DR' && '$LS' delta pr nope"
+exits "a missing argument is bad input" 2 sh -c "cd '$DR' && '$LS' delta pr"
+exits "outside a repo is bad input" 2 sh -c "cd '$WORK' && '$LS' delta pr base"
+
+echo "== fresh: may the last green head merge as is =="
+eq "strict, nothing new" "fresh" "$("$LS" fresh strict none)"
+exits "strict holds a tasks-only delta" 1 "$LS" fresh strict tasks-only
+eq "tasks-delta-ok passes a tasks-only delta" "fresh" "$("$LS" fresh tasks-delta-ok tasks-only)"
+exits "tasks-delta-ok still holds code" 1 "$LS" fresh tasks-delta-ok code
+exits "an unknown setting refuses" 2 "$LS" fresh loose none
+exits "an unknown delta refuses" 2 "$LS" fresh strict maybe
 
 echo "== native stack gate =="
 eq "a root needs no parent PR or stack" "skip :: root" "$("$LS" native-stack gh linear no main main)"
