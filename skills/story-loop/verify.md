@@ -6,20 +6,15 @@ throughout: the orchestrator reads no verdict body.
 ## Verifier subagent
 
 Optional. If the adapter names one, dispatch it by pull request number with
-today's date, in a fresh context every round including remediation rounds. It
-never becomes the implementer's assistant. If the adapter names none, skip the
-stage silently and log `VERDICT: absent`. Do not offer to create one. With `forge:
-none`, dispatch by branch and parent (it judges `parent...branch`) only if your
-verifier supports that. A verifier that needs a pull request number and the forge
-CLI, as the `pr-judge` in the public skills repo does, cannot run without a forge:
-log `VERDICT: absent` with that reason.
+today's date, in a fresh context every round. If it names none, skip silently and
+log `VERDICT: absent`. With `forge: none`, dispatch by branch and parent only if the
+verifier supports that; one that needs a PR number (the public `pr-judge`) logs
+`VERDICT: absent` with that reason.
 
-**Wait for CI before the first dispatch.** Wait on the forge's checks verb, with one
-background command as in [orchestrator.md](orchestrator.md), until they leave pending
-or the adapter's `CI wait` passes. A verifier dispatched at pull-request-open
-reports the one gate with real signal as unverifiable, which is worse than not
-running it. If checks never appear, dispatch anyway and record their absence; the
-absence is itself a finding.
+**Wait for CI before the first dispatch**, with one background command as in
+[orchestrator.md](orchestrator.md), until checks leave pending or `CI wait` passes:
+a verifier dispatched at PR-open reports the one gate with real signal as
+unverifiable. If checks never appear, dispatch anyway; the absence is a finding.
 
 Read back the return fields, in the verifier definition's order: `VERDICT`,
 `HOLD_REASON`, `BLOCKING`, **`ESCALATION`**, `BLOCKERS`, `CONCERN` (optional),
@@ -29,21 +24,16 @@ into the adapter's `Verdict dir` (read with `adapter-path`); one that writes
 `tasks/reviews/pr-<N>.md` where it runs leaves untracked local state, which the
 closeout copies into `Verdict archive` or deletes.
 
-**`CONCERN` is a second channel, not a route.** Surface it to the operator
-verbatim, whatever the score, and put it in the log row's Notes when it is not
-`none`. It never changes the route. It carries what the scale deliberately scores
-0, such as a pre-existing defect or a fabricated citation, so no score is inflated
-to be noticed. No `CONCERN` line reads as `CONCERN: none`. The line belongs in the
-verifier's definition, not the dispatch.
+**`CONCERN` is a second channel, not a route.** Surface it verbatim whatever the
+score, and put it in the log Notes when not `none`. It carries what the scale scores
+0 (a pre-existing defect, a fabricated citation), so no score is inflated to be
+noticed. A missing line reads as `none`.
 
 ## Escalation
 
-If a story asks for an external evaluation as proof, or its pull request cites
-one, tell the verifier where that evidence lives and which exact run it is. The
-verifier checks that the evidence matches the base and head under review, covers
-what it claims and cites real sources; the orchestrator still reads only the return
-fields. A passing job is not a verdict, and missing or stale evidence never starts
-a costly re-run on its own. Ordinary stories gain no extra gate from this.
+If a story or its PR cites an external evaluation as proof, tell the verifier where
+it lives and which run; the verifier checks it matches the base and head. Missing
+or stale evidence never starts a costly re-run on its own.
 
 The verifier is the sole score authority. It scores each blocking finding 1-10
 from direct evidence and returns the maximum as `ESCALATION`, or 0 when nothing
@@ -56,12 +46,10 @@ blocks. The orchestrator never recomputes that score. Only a validated
 | **>= threshold** | HUMAN | Move the story to `5_blocked`, stop the loop, log `escalated :: <score>` with the PR and one-line summary, and surface it as an [operator brief](orchestrator.md#operator-brief). Do not remediate or start the next story |
 | **1 <= score < threshold** | AUTO | Bounded remediation below, then continue |
 
-**Route on the number, never on the summary.** The summary is one line of prose you
-are allowed to relay; it is not evidence and must not change the route. If the
-verifier returns no `ESCALATION` field, treat it as a non-conforming return and
-re-request once, then log `blocked :: bad return`. Do not infer a score from the
-verdict, and do not substitute your own judgement of severity: you have not read
-the findings, which is precisely why you are trusted to route them.
+**Route on the number, never on the summary**, and never on your own sense of
+severity: you have not read the findings, which is why you are trusted to route
+them. No `ESCALATION` field is a non-conforming return: re-request once, then
+`blocked :: bad return`.
 
 `HOLD_REASON: EVIDENCE` is not a score route. Move the story to `5_blocked`, log
 `blocked :: evidence unavailable`, surface an operator brief, and stop before
@@ -76,12 +64,10 @@ the adapter's `Remediate should-fix`:
 With a [review list](#review-list), a MERGE AFTER FIXES that would stop under either
 row does not stop: it goes on the list and the story is treated as clean.
 
-With `off`, the operator may answer that stop by authorizing remediation of those
-findings for that one story. Send the returned `PATH` to the warm implementer, as in a
-should-fix round below, count the round against
-the cap of 2, and verify again in a fresh context. The authorization does not carry to
-the next story, and a finding that is only a missing process record (no red-first
-commit, say) can be accepted as is rather than remediated.
+With `off`, the operator may authorize remediating those findings for that one
+story: send the returned `PATH` to the warm implementer, count the round against the
+cap of 2, verify fresh. A finding that is only a missing process record may be
+accepted as is.
 
 Require `EVIDENCE` with a HOLD verdict, zero blocking count, zero score, and
 `BLOCKERS: none`; `BLOCKING` with a HOLD verdict, positive count, positive score,
@@ -115,7 +101,24 @@ exhausted BLOCKING remediation and the authorization boundary still stop the loo
 ## Merge
 
 Under `Merge policy: never`, skip this section. Under `clean-verdict`, after the
-closeout commit is pushed and its CI has left pending:
+closeout commit is pushed, first decide whether the head is fresh, from the main
+checkout after a fetch:
+
+```bash
+"$LS" delta <green-head> <remote>/<base> [<tasks root>]   # none | tasks-only | code
+"$LS" fresh <Fresh head> <delta>                          # fresh, or stale :: <reason>
+```
+
+`<green-head>` is the last head CI passed on; the tasks root defaults to `tasks/`. `delta` exits 0 for all three
+answers and 2 on bad input. `stale` means merge the base into the story branch and
+wait for CI on the new head; `fresh` means the green head stands for the merge.
+
+| `Fresh head` | Base gained | Closeout commit (tasks-only) on a green, fresh code head |
+|---|---|---|
+| `strict` (default) | only `none` is fresh | waits for its own CI run |
+| `tasks-delta-ok` | `none` or `tasks-only` is fresh | does not wait: confirm with `"$LS" delta <green-head> <closeout-head>` printing `tasks-only`, and pass `green` as `<ci>` |
+
+Then:
 
 ```bash
 "$LS" merge-gate <policy> <VERDICT> <BLOCKING> <ESCALATION> <ci> <AC> <forwarded> \
@@ -130,24 +133,12 @@ the reason, and continue: a held merge is a human's queue, not a blocked story.
 
 ## Remediation rounds
 
-Relay the verifier's `BLOCKERS` value verbatim to the **same** implementer instance,
-warm, not to a new agent. A fix on warm context costs a fraction of a fresh spawn.
+Relay the verifier's `BLOCKERS` value verbatim to the **same** warm implementer. With
+no warm one (an earlier run's or a hand-opened PR), spawn a fresh one briefed only on
+the findings and the PR number, and say so in the log row. For a should-fix round
+send the returned `PATH` instead; the implementer reads it, the orchestrator does not.
 
-If no warm implementer exists, because the pull request was opened by an earlier
-run or by hand, spawn a fresh one briefed only on the blocking findings and the
-pull request number. Say so in the log row: a cold remediation is a different and
-weaker thing than a warm one, and the row is the only place that distinction
-survives.
-
-For a should-fix round there is no `BLOCKERS` value to relay: send the returned
-`PATH` and tell the implementer to address the verdict's SHOULD FIX findings. The
-implementer reads the file; the orchestrator still does not.
-
-At most **2** rounds. Only findings the verifier marks blocking are actionable,
-plus SHOULD FIX when `Remediate should-fix: on`.
-The implementer may not edit the verdict file. If the verifier still returns HOLD
-after round 2, move the story to `5_blocked`, log `blocked :: remediation
-exhausted` with the leftovers, and stop.
-
-Fresh verifier context every round is not negotiable: a verifier that sees its own
-prior verdict addressed grades the response instead of the code.
+At most **2** rounds, blocking findings only (plus SHOULD FIX under `on`). The
+implementer never edits the verdict file. Still HOLD after round 2: move the story
+to `5_blocked`, log `blocked :: remediation exhausted`, stop. Fresh verifier context
+every round: one that sees its prior verdict addressed grades the response, not the code.

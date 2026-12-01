@@ -15,8 +15,22 @@ file.
 
 ## Per iteration
 
-The steps are in [SKILL.md](SKILL.md#one-iteration). `"$LS" index <queue-root>`
-emits `id<TAB>deps<TAB>effort<TAB>path` and nothing else; never open a story body.
+The steps are in [SKILL.md](SKILL.md#one-iteration).
+
+**Reconcile untracked pull requests on every wake**, before selecting work: list
+the open pull requests against the base and the chain (`List open PRs` in [chain.md](chain.md#forge-verbs)) and
+match each to a log row or an agent in flight. Never assume another session owns
+an unmatched one.
+
+| Untracked pull request | Action |
+|---|---|
+| The adapter's rules cover it (a queued story, a filing PR, a contributor PR the repo notes hand to the loop) | Take it over: judge, merge the base in, fix CI through a fresh implementer, log a row |
+| Anything else | Ask the operator once, on the host's question tool: take over / leave. Record the answer in the log Notes and do not ask again |
+
+Never only mention it in a status line.
+
+`"$LS" index <queue-root>` emits `id<TAB>deps<TAB>effort<TAB>path` and nothing
+else; never open a story body.
 
 A missing log under an existing adapter stops the loop: a fresh checkout cannot tell
 which queued files already have active branches or pull requests. Continue only
@@ -52,31 +66,21 @@ The mapping from outcome to folder is fixed:
 | `blocked` | `5_blocked` | Including underspecified, unstacked, bad return, unsatisfiable dependency, evidence HOLD, MERGE AFTER FIXES with no review list, and exhausted remediation |
 | `escalated` | `5_blocked` | A score at or above the escalation threshold; a human decides |
 
-`6_completed` means merged, or on a branch whose only remaining step is the
-merge. The [closeout commit](#closeout) files it there **on the branch**, so the
-ledger lands with the merge and dies with an abandoned pull request; never leave
-filing to "whoever merges the chain". **The folder is load-bearing.** The log is untracked and starts empty on a fresh checkout, so `6_completed` is the
-only durable record that a story finished, and `"$LS" completed <queue-root>`
-reads it to satisfy dependencies. Move merged stories there and nowhere else.
+`6_completed` means merged, or on a branch whose only remaining step is the merge.
+The [closeout commit](#closeout) files it there **on the branch**, so the ledger
+lands with the merge and dies with an abandoned pull request. **The folder is
+load-bearing:** the log is untracked and starts empty on a fresh checkout, so
+`"$LS" completed <queue-root>` reads `6_completed` to satisfy dependencies.
 
-**Never archive story files out of the queue root.** Moving them to
-`tasks/archive/` or any path outside `<queue-root>` deletes them from the
-dependency ledger, and every story that depends on one is then reported
-`dependency unsatisfiable` forever. `3_in-progress` is optional and only ever on
-the story branch: an implementer may move its own file there while it works, and
-it leaves before the log row is appended, so a resumed run sees a consistent tree.
+**Never archive story files out of the queue root**: every dependent would report
+`dependency unsatisfiable` forever. `3_in-progress` is optional, story branch only,
+and empty again before the log row is appended.
 
-Move the file **after** the implementer returns, never before. A story moved on
-spawn and then abandoned by a crashed subagent is invisible to both the queue and
-the log.
-
-Every move is made on the story branch, never in the main checkout, without
-opening the story body. When a story branch exists, persist the move there in a
-tasks-only commit and push, made by whoever `Closeout by` names; this state commit
-does not trigger another verification because it cannot change reviewed behavior.
-When no branch exists (a story blocked before branching), do not move the file:
-the log row records the outcome, and the operator brief says where the file still
-is.
+Move the file **after** the implementer returns, never on spawn: a crashed subagent
+would leave it invisible to both queue and log. Every move is made on the story
+branch, in a tasks-only commit by whoever `Closeout by` names, without opening the
+story body; it triggers no re-verification. With no branch (blocked before
+branching), leave the file: the log row and the operator brief record where it is.
 
 ## Closeout
 
@@ -92,34 +96,41 @@ iteration that ends without it is not finished.
 | `orchestrator` (default) | The orchestrator, in the story's worktree. No other writes |
 | `implementer` | The warm implementer, on a message naming exactly those moves; cold, a fresh implementer briefed with only the closeout. Use it where the repo's git rules let only implementers commit |
 
+Under `Fresh head: tasks-delta-ok`, a closeout on top of a green, fresh code head
+does not wait for its own CI run before the merge
+([verify.md](verify.md#merge)). Under `strict` it does.
+
+## Filing pull requests
+
+A filing agent is any subagent that files, grooms or triages stories (the `filer`
+model tier). The tasks-only pull requests it opens (new stories, grooming, the
+handoff) merge by the adapter's `Filing merges`:
+
+| `Filing merges` | When |
+|---|---|
+| `immediate` (default) | As soon as it is green |
+| `per-wave` | Held, then merged together between story merges, once per wave; one sooner only when the operator asks |
+
+The field sets when, never who: who may merge a filing pull request is the repo's
+rule, and this skill's grant does not add to it.
+
+Under `per-wave` a story whose dependency is still in a held filing PR waits for
+that wave. Every base merge a filing PR makes is a `tasks-only` delta to the open
+story PRs.
+
 ## Nothing eligible is not nothing left
 
-`eligible` returns empty both when the queue is drained and when everything
-remaining is waiting on a dependency. Before concluding the queue is done:
+`eligible` is empty both when the queue is drained and when everything left waits
+on a dependency. Before concluding, run `"$LS" stalled <queue-root> <log>`: it lists
+stories whose dependencies can **never** be met. Log each `blocked :: dependency
+unsatisfiable` naming the dependency; otherwise a typo'd or deleted dependency
+vanishes while the queue reports itself drained.
 
-```bash
-"$LS" stalled <queue-root> <log>
-```
-
-It lists stories whose dependencies can **never** be met, distinguishing them from
-stories merely waiting on a dependency still in the queue. Log each one
-`blocked :: dependency unsatisfiable` with the named dependency. Without this
-step a story with a typo'd or deleted dependency vanishes silently while the queue
-reports itself drained.
-
-**A story in `6_completed` on a stacked branch is a satisfied dependency**, and
-should be. The next implementer builds on that branch, so the work is genuinely
-present in the tree it inherits -- more true than `4_in-review`, which says the
-work exists but refuses to let anything use it. On the base branch the story stays
-where it was until the merge, which is also correct: nothing there can see it yet.
-
-**Two ledgers answer "is this dependency done?"**, in order: a `landed` or
-`partial` row in the log, then presence in `6_completed`. A dependency in neither
-is unsatisfiable. A trim ([Log](#log)) drops only `stop` rows, so neither ledger
-loses a story. Before acting on a `stalled` report, check that the named
-dependency is not simply a finished story filed somewhere other than
-`6_completed` -- that is a bookkeeping defect in the queue, not a blocked story,
-and logging it as blocked buries it.
+A dependency is done if it has a `landed` or `partial` log row, else if it is in
+`6_completed` (on a stacked branch that counts: the next implementer builds on it).
+A trim drops only `stop` rows, so neither ledger loses a story. Before logging a
+`stalled` report, check the dependency is not a finished story filed outside
+`6_completed`: that is a queue bookkeeping defect, not a blocked story.
 
 ## Implementer subagent
 
@@ -160,13 +171,9 @@ remediation rounds.
 
 ## Operator gates
 
-When the operator asks to be pinged or told before a step (a first run, a deploy, a
-delete, a scale-down, anything they want to watch), stop on the host's question tool
-with one clear choice, recommended option first (for example "I'm online, start" /
-"Not yet"), and do no further work past the gate. Never leave a "let me know" status
-line and keep working: it scrolls away, and the operator finds the orchestrator
-waiting only after scrolling up. While waiting on background agents, do not emit
-repeated status chatter.
+When the operator asks to be told before a step, stop on the host's question tool
+with one clear choice, recommended first, and do nothing past the gate. Never leave
+a "let me know" line and keep working. No status chatter while agents run.
 
 ## Operator brief
 
@@ -249,14 +256,8 @@ Empty fields become `-`.
 
 ## Cost
 
-The orchestrator is the most expensive context in the run; spend it on routing
-only.
-
-- **Model tiers come from the adapter.** Dispatch implementer, verifier and filer
-  at their configured tiers. Never resume a fork of the orchestrator to file or
-  groom stories: it carries the whole session's context for a bookkeeping task.
-- **Heavy CI is not per-change**, and the verifier runs on every pull request and triggers
-  no workflow: [adapter.md](adapter.md) (`CI`, `Full runs at`).
-- **Rules live in definitions, not dispatches.** A rule that an agent must follow
-  goes in its agent definition or a brief slot. Restating it in each dispatch
-  costs tokens every time and survives no session.
+The orchestrator is the most expensive context; spend it on routing only. Dispatch
+each role at the adapter's model tier, never a fork of the orchestrator for filing.
+Heavy CI is off the per-change path; the verifier triggers no workflow
+([adapter.md](adapter.md)). A rule an agent must follow goes in its definition or a
+brief slot, not restated in every dispatch.

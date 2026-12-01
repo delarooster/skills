@@ -25,6 +25,8 @@ agents, the templates and `loop-state.sh` all read these names.
 | Unverifiable gates | gates that can never be evidenced on a pull request here | `none` |
 | Escalation threshold | only meaningful with a verifier | `8` |
 | Merge policy | ask once; never inferred | `never` |
+| Fresh head | ask once; never inferred | `strict` |
+| Filing merges | ask once; never inferred | `immediate` |
 | Human-only categories | only meaningful with `clean-verdict` | `auth, payments, migrations` |
 | Remediate should-fix | ask once; never inferred | `off` |
 | Review list | never probed; declared by the operator | `none` |
@@ -147,6 +149,15 @@ acceptance criterion filed forward as its own story, and no story category in
 `Human-only categories`. A human sets it and records why in the repo's decision
 log; the loop never proposes changing it.
 
+**Fresh head.** `strict` (default): a pull request whose base moved merges the base
+in and waits for CI on the new head before it merges. `tasks-delta-ok`: when
+everything the base gained since the last green head is under the tasks root
+(`"$LS" delta`), that green head stands, and a tasks-only closeout on it does not
+wait for its own CI. Only meaningful with `clean-verdict`: [verify.md](verify.md#merge).
+
+**Filing merges.** `immediate` (default) or `per-wave`: when tasks-only filing pull
+requests merge. [orchestrator.md](orchestrator.md#filing-pull-requests).
+
 **Remediate should-fix.** Routing for MERGE AFTER FIXES:
 [verify.md](verify.md#escalation). BLOCKING remediation is unaffected.
 
@@ -159,11 +170,9 @@ not a cleanup.
 verdicts off story branches and out of the main checkout. The loop always uses the
 returned `PATH`, never a path built from this field.
 
-**Verdict archive.** Where the closeout commit copies a clean verdict, default
-`tasks/archive/reviews/`, copied from the `PATH` the verifier returned. `none`:
-nothing is copied and the closeout deletes the file at that `PATH` instead, for repos whose rules keep verdicts out of
-the tree entirely. A relative path resolves against the story's worktree, where the
-closeout commit is made.
+**Verdict archive.** Where the closeout copies a clean verdict from the returned
+`PATH` (relative to the story worktree). `none`: the closeout deletes that file
+instead, for repos that keep verdicts out of the tree.
 
 **Native stacks.** `auto` (default): link sequential linear pull requests into a
 GitHub native stack when the `gh stack` extension and the stacks API are available,
@@ -173,33 +182,23 @@ the chain alone ([native-stacks.md](native-stacks.md)).
 **Review list.** A file path outside every checkout; see
 [verify.md](verify.md#review-list).
 
-**CI.** Heavy jobs (image builds, the end-to-end suite, deploys) belong off the
-per-change path: nightly plus manual dispatch, and deploys on dispatch alone. Draft
-status then changes nothing CI runs, so open pull requests as drafts only when they
-are drafts.
-A story's scoped checks run where the implementer works; its full proof goes to
-`Full runs at`. When a stack proof is needed and per-change CI skips it, dispatch
-**one** narrowed run. One full run per check, then narrowed runs only, one at a
-time. Examples, not defaults:
+**CI.** Heavy jobs (image builds, end-to-end, deploys) run off the per-change path,
+on dispatch, so draft status changes nothing CI runs. Scoped checks run where the
+implementer works; full proof goes to `Full runs at`. When a stack proof is needed
+and per-change CI skips it, dispatch **one** narrowed run, one at a time, e.g.
+`gh workflow run e2e.yml --ref <branch> -f spec='<specs>'` or
+`az pipelines run --name e2e --branch <branch> --parameters spec=<specs>`. The
+verifier costs no CI minutes; dispatch it on every pull request.
 
-| CI system | Narrowed e2e example |
-|---|---|
-| `github-actions` | `gh workflow run e2e.yml --ref <branch> -f spec='<specs>'` |
-| `azure-pipelines` | `az pipelines run --name e2e --branch <branch> --parameters spec=<specs>` |
-
-The verifier costs no CI minutes; dispatch it on every pull request.
-
-**Stack policy.** `ask`: no agent starts the app, its database or its containers
-without the operator's go-ahead, because an operator's own build may hold the same
-ports and volumes; an implementer uses a stack already up, or stops where only the
-stack proof remains and says so in `DEVIATIONS`. `own`: agents may start and stop
-it. `none`: no local stack; the proof goes to the narrowed CI run.
-`Stack down command` is the only stop agents use and must keep shared volumes; CI
-recipes tear down a throwaway runner and must not be copied to a workstation.
-`adapter-check` rejects a volume-deleting value such as `docker compose down -v`.
-`Test DB command` points tests at a throwaway container, never a shared developer
-database; skipped database tests are a defect to report, not an outcome. Shared
-environments are seeded add-only.
+**Stack policy.** `ask`: no agent starts the app, its database or containers
+without the operator's go-ahead (an operator build may hold the ports and volumes);
+an implementer uses a stack already up, or stops where only the stack proof remains
+and says so in `DEVIATIONS`. `own`: agents may start and stop it. `none`: the proof
+goes to the narrowed CI run. `Stack down command` is the only stop agents use and
+must keep shared volumes; `adapter-check` rejects `docker compose down -v` and the
+like. `Test DB command` points tests at a throwaway container, never a shared
+database; skipped database tests are a defect to report. Shared environments are
+seeded add-only.
 
 **Implementer agent.** The agent type spawned for each story, so a repo's own
 implementer rules reach every dispatch. If it is not installed, the runner falls
@@ -207,12 +206,10 @@ back to `general-purpose` with the whole brief template.
 
 **Closeout by.** See [orchestrator.md](orchestrator.md#closeout).
 
-**Full runs at.** Where full test suites, full builds and end-to-end runs happen.
-`ci` (default): the implementer runs only scoped checks for what it changed and
-leaves the rest to CI, dispatching `Narrowed e2e` when per-change CI skips it. Any
-other value names the place the repo provides (a lane, a runner, a remote host) in
-one line the implementer can act on. The machine the agent was spawned on is never
-the default.
+**Full runs at.** Where full suites, builds and end-to-end runs happen. `ci`
+(default): the implementer runs scoped checks only and leaves the rest to CI. Any
+other value names the place (a lane, runner, remote host) in one actionable line;
+never the machine the agent was spawned on by default.
 
 **Scratch root.** Every agent writes temp files under `<Scratch root>/<story id>/`.
 Parallel implementers inherit one session scratchpad, so a fixed filename like

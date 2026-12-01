@@ -71,6 +71,11 @@ Paths are relative to the consumer repo. Set `LS` once to `scripts/loop-state.sh
 in this skill's own directory, the one that holds this `SKILL.md`, and reuse it; the
 deployed skill directory differs per host, so resolve it rather than assume it.
 
+0. **Reconcile open pull requests**, every wake: any open pull request the log
+   and the agents in flight do not account for is taken over when the adapter's
+   rules cover it, else asked about once with a blocking question (take over /
+   leave), never only reported: [orchestrator.md](orchestrator.md#per-iteration).
+
 1. **Load the adapter.** `tasks/story-loop.md` holds the queue, the chain, the
    forge, the verifier, the merge policy and the local rules; `"$LS" adapter-check`
    validates it and prints every effective value. Read `Queue root`, `Log path`
@@ -126,7 +131,10 @@ deployed skill directory differs per host, so resolve it rather than assume it.
    On a clean verdict, that move is part of the
    [closeout commit](orchestrator.md#closeout). **Closeout before merge:** under
    `clean-verdict`, merge only after it is pushed and CI is green on that head; a
-   closeout deferred past the merge has no branch left to ride.
+   closeout deferred past the merge has no branch left to ride. `"$LS" delta` and
+   `"$LS" fresh` decide whether a moved base needs merging in first, and with
+   `Fresh head: tasks-delta-ok` a tasks-only closeout on a green head does not
+   wait for its own CI: [verify.md](verify.md#merge).
 
 8. **Stop or continue** against the conditions below.
 
@@ -162,6 +170,7 @@ Open defects not yet fixed: [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 ## Checklist
 
+- [ ] Every open pull request matched to the log or an agent; the rest taken over or asked about once
 - [ ] Adapter loaded or written; nothing asked twice
 - [ ] Parent computed by the orchestrator, never by the implementer
 - [ ] Returned `BASE` checked against the supplied parent
@@ -170,7 +179,7 @@ Open defects not yet fixed: [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - [ ] BLOCKING route taken from the escalation score alone, never from the summary
 - [ ] Evidence holds stopped outside score routing; `CONCERN` surfaced verbatim
 - [ ] MERGE AFTER FIXES and sign-offs stopped, or listed when a `Review list` exists
-- [ ] Merged only under `clean-verdict`, after closeout, with `merge-gate` printing `merge`
+- [ ] Merged only under `clean-verdict`, after closeout, with `fresh` and `merge-gate` printing `fresh` and `merge`
 - [ ] Story bodies opened: zero. Verdict files opened: zero. Diffs read: zero
 - [ ] With teams: one story in flight per team, every idle team dispatched on each wake
 - [ ] With lanes < teams: phase 1 touched no shared runtime; lanes granted oldest first
