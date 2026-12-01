@@ -17,36 +17,24 @@ Agent(
 )
 ```
 
-Dispatch agents by name when they are installed: the adapter's `Implementer agent`
-(default `story-implementer`) and its `Verifier`. Which agents a skills repo's
-`setup.sh` copies into `~/.claude/agents/` varies by repo, so check rather than
-assume. A repo agent of the same name in `.claude/agents/` takes precedence over the
-user-level one, which is how a repo carries its own implementer rules. When the
-named implementer is not installed, fall back to `general-purpose` with the full
-brief. Each agent runs on the model its own definition sets; an adapter `Model
-tiers` entry may override that, but never with a model name the host has not been
-seen to route. At the start of an iteration that needs a verifier, check once that
-it is installed and dispatchable. If it cannot be dispatched, stop with `judge
-unavailable`: never use a full-history fork, a generic replacement or a failed
-dispatch as a verdict.
+Dispatch the adapter's `Implementer agent` and `Verifier` by name. A repo agent in
+`.claude/agents/` overrides the user-level one of the same name; if the implementer
+is not installed, fall back to `general-purpose` with the full brief. Each agent
+runs on its definition's model unless an adapter `Model tiers` entry overrides it
+with a model the host is known to route. At the start of an iteration that needs a
+verifier, check once that it is dispatchable; if not, stop with `judge
+unavailable`, never substituting a fork, a generic agent or a failed dispatch.
 
 ## Isolate
 
-`isolation: "worktree"` is native: the agent gets its own git worktree, and it is
-auto-removed if unchanged. Use it. Without it the implementer and the verifier
-contend for the shared checkout, and the verifier may build a tree that is not the
-pull request head.
-
-**Every subagent that writes git state** (implementer, filing agent) gets
-`isolation: "worktree"`, or a brief line telling it to create its own:
-`git worktree add <scratch> -b <own branch> <remote>/<base>`. It never cds into,
-switches or reuses another agent's worktree: a filing agent that commits in an
-implementer's worktree puts its commits on that implementer's next push.
-
-The worktree is created from the current checkout, so the brief must still say
-which parent to branch from. Isolation is not the same as the right base.
-Keep the implementer and its worktree available through verification, remediation,
-and the final story-state commit.
+`isolation: "worktree"` gives the agent its own worktree, auto-removed if
+unchanged; without it implementer and verifier contend for the shared checkout.
+**Every subagent that writes git state** gets it, or a brief line to create its own
+(`git worktree add <scratch> -b <own branch> <remote>/<base>`), and never enters
+another agent's worktree: a filer committing in an implementer's worktree rides that
+implementer's next push. Isolation is not the right base: the brief still names the
+parent. Keep the implementer and its worktree through verification, remediation and
+the final story-state commit.
 
 ## Resume warm for remediation
 
