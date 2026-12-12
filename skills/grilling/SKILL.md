@@ -15,7 +15,7 @@ The **frontier** is every decision whose prerequisites are already settled: the 
 ➡️ <your recommended answer>
 ```
 
-Word each question so "yes" accepts your recommended answer. Number questions across the whole session so the user can refer back. Ask a whole round at once only when the user asks for it.
+Word each question so "yes" accepts your recommended answer. Number questions across the whole session so the user can refer back. Ask a whole round at once only when the user asks for it. Name every item you mention, in a question or a summary (a story, ticket, pull request, decision or document), by what it is in plain words first, then its id as a clickable link to where it lives now. An id never stands alone; the user should never have to look anything up to answer.
 
 Each answer reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier before the next question. Drop questions the answer made moot, and say so in one line.
 
